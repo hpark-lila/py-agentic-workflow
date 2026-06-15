@@ -1,0 +1,37 @@
+meta = {"name": "generate-filter-cli-names", "description": "Generate many CLI names, dedupe them, score them, and return the best five."}
+
+Names = schema("Names", candidates=list[str])
+Scored = schema("Scored", items=list[str])
+
+phase("generate")
+workers = await parallel([
+    lambda: agent(
+        f"Generate a large, diverse list of CLI tool names for this task: {args['task']}. Return only names, one per line, mixing styles like short, punchy, technical, and playful.",
+        output_type=Names,
+        label="generator-1",
+    ),
+    lambda: agent(
+        f"Generate a different large, diverse list of CLI tool names for this task: {args['task']}. Avoid repeating common patterns from other generators. Return only names, one per line.",
+        output_type=Names,
+        label="generator-2",
+    ),
+])
+
+phase("dedupe-and-score")
+all_names = workers[0].candidates + workers[1].candidates
+seen = {}
+deduped = []
+for name in all_names:
+    key = name.strip().lower()
+    if key and key not in seen:
+        seen[key] = True
+        deduped.append(name.strip())
+
+scorer = await agent(
+    f"Score these CLI names for the task {args['task']} using criteria like memorability, clarity, brevity, and suitability for a CLI. Return the five best names in ranked order, deduplicated, with a brief score rationale for each. Names: {deduped}",
+    output_type=Scored,
+    label="scorer",
+)
+
+best_five = scorer.items[:5]
+return {"best_five": best_five}

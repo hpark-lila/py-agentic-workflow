@@ -1,0 +1,38 @@
+meta = {"name": "repo-audit-three-angles", "description": "Fan-out audit across three independent lenses, then synthesize the highest-leverage improvement."}
+
+Evidence = schema("Evidence", angle=str, findings=list[str], risks=list[str], recommendation=str)
+Synthesis = schema("Synthesis", priority=str, why=str, action=str)
+
+phase("audit three angles")
+workers = await parallel([
+    lambda: agent(
+        f"Audit this repo from a product/user-value angle. Focus on what most limits user impact and adoption. Repo task: {args['task']}",
+        output_type=Evidence,
+        label="product"
+    ),
+    lambda: agent(
+        f"Audit this repo from a technical quality/maintainability angle. Focus on architecture, correctness, and debt. Repo task: {args['task']}",
+        output_type=Evidence,
+        label="technical"
+    ),
+    lambda: agent(
+        f"Audit this repo from an operational risk/security angle. Focus on reliability, failure modes, and exposure. Repo task: {args['task']}",
+        output_type=Evidence,
+        label="risk"
+    ),
+])
+
+phase("synthesize")
+summary = await agent(
+    "Synthesize the three repo audits into one highest-leverage improvement. Choose the single best action that improves the repo most across the three angles, and explain why it dominates alternatives. Use only the provided evidence.\n\n" \
+    f"Product audit: {workers[0].model_dump()}\n" \
+    f"Technical audit: {workers[1].model_dump()}\n" \
+    f"Risk audit: {workers[2].model_dump()}",
+    output_type=Synthesis,
+    label="synthesizer"
+)
+
+return {
+    "audits": [w.model_dump() for w in workers],
+    "highest_leverage_improvement": summary.model_dump(),
+}

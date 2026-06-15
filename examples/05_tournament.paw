@@ -1,0 +1,54 @@
+meta = {"name": "naming-tournament", "description": "Multiple agents propose names, judges compare pairwise, and a final winner is selected."}
+
+Task = args["task"]
+
+phase("generate candidates")
+Candidate = schema("Candidate", idea=str, rationale=str)
+
+attempt1 = await agent(f"Propose one strong naming option for this task:\n{Task}", output_type=Candidate, label="candidate-1")
+attempt2 = await agent(f"Propose one strong naming option for this task:\n{Task}", output_type=Candidate, label="candidate-2")
+attempt3 = await agent(f"Propose one strong naming option for this task:\n{Task}", output_type=Candidate, label="candidate-3")
+
+phase("pairwise judges")
+Judge = schema("Judge", winner=str, rationale=str)
+
+j12 = await agent(
+    f"Compare these two naming candidates for the task below and pick a winner. Be brief and decisive.\n\nTask: {Task}\n\nA: {attempt1.idea} - {attempt1.rationale}\nB: {attempt2.idea} - {attempt2.rationale}",
+    output_type=Judge,
+    label="judge-1v2",
+)
+
+j13 = await agent(
+    f"Compare these two naming candidates for the task below and pick a winner. Be brief and decisive.\n\nTask: {Task}\n\nA: {attempt1.idea} - {attempt1.rationale}\nB: {attempt3.idea} - {attempt3.rationale}",
+    output_type=Judge,
+    label="judge-1v3",
+)
+
+j23 = await agent(
+    f"Compare these two naming candidates for the task below and pick a winner. Be brief and decisive.\n\nTask: {Task}\n\nA: {attempt2.idea} - {attempt2.rationale}\nB: {attempt3.idea} - {attempt3.rationale}",
+    output_type=Judge,
+    label="judge-2v3",
+)
+
+phase("final judge")
+Final = schema("Final", winner=str, rationale=str)
+final = await agent(
+    f"You are the final judge. Select the overall winner from the tournament based on pairwise results and original candidates. Return the winning name and a short rationale.\n\nTask: {Task}\n\nCandidate 1: {attempt1.idea} - {attempt1.rationale}\nCandidate 2: {attempt2.idea} - {attempt2.rationale}\nCandidate 3: {attempt3.idea} - {attempt3.rationale}\n\nPairwise results:\n1v2: {j12.winner} ({j12.rationale})\n1v3: {j13.winner} ({j13.rationale})\n2v3: {j23.winner} ({j23.rationale})",
+    output_type=Final,
+    label="final-judge",
+)
+
+return {
+    "winner": final.winner,
+    "rationale": final.rationale,
+    "candidates": [
+        {"idea": attempt1.idea, "rationale": attempt1.rationale},
+        {"idea": attempt2.idea, "rationale": attempt2.rationale},
+        {"idea": attempt3.idea, "rationale": attempt3.rationale},
+    ],
+    "pairwise": [
+        {"match": "1v2", "winner": j12.winner, "rationale": j12.rationale},
+        {"match": "1v3", "winner": j13.winner, "rationale": j13.rationale},
+        {"match": "2v3", "winner": j23.winner, "rationale": j23.rationale},
+    ],
+}

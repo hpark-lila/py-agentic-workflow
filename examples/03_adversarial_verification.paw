@@ -1,0 +1,47 @@
+meta = {"name": "recommendation-with-verification", "description": "Draft a recommendation, challenge it with verifiers, then repair only if needed."}
+
+Draft = schema("Draft", text=str)
+Check = schema("Check", ok=bool, critique=str, fixes=list[str])
+
+phase("draft")
+draft = await agent(
+    f"Draft a concise recommendation for this task: {args['task']}. Include clear reasoning and a specific action. Return only the recommendation text.",
+    output_type=Draft,
+    label="worker-draft"
+)
+
+phase("verify")
+checks = await parallel([
+    lambda: agent(
+        f"Challenge this draft against clarity, relevance, completeness, and actionability. Set ok=false if it needs repair.\n\nDraft:\n{draft.text}",
+        output_type=Check,
+        label="verifier_1",
+    ),
+    lambda: agent(
+        f"Challenge this draft against internal consistency, missing assumptions, and unsupported claims. Set ok=false if it needs repair.\n\nDraft:\n{draft.text}",
+        output_type=Check,
+        label="verifier_2",
+    ),
+])
+
+phase("accept-or-repair")
+failed = []
+for check in checks:
+    if not check.ok:
+        failed.append(check.model_dump())
+
+if failed:
+    final = await agent(
+        f"Repair your draft using this adversarial verifier feedback.\n\nDraft:\n{draft.text}\n\nFeedback:\n{failed}",
+        output_type=Draft,
+        label="worker-repair"
+    )
+else:
+    final = draft
+
+return {
+    "draft": draft.text,
+    "checks": [check.model_dump() for check in checks],
+    "repaired": bool(failed),
+    "final": final.text,
+}

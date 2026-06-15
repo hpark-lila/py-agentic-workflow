@@ -1,0 +1,38 @@
+meta = {"name": "classify-and-act-router", "description": "Classify the task, route to one specialist, and return the route plus the specialist's answer."}
+
+Route = schema("Route", path=str, rationale=str)
+Answer = schema("Answer", text=str)
+
+phase("classify")
+route = await agent(
+    f"Classify the user's task into one path: code, research, or writing. Task: {args['task']}\n\nReturn the path and a brief rationale.",
+    output_type=Route,
+    label="classifier"
+)
+
+phase("act")
+path = route.path.strip().lower()
+if path == "code":
+    answer = await agent(
+        f"Solve this as a code specialist: {args['task']}",
+        output_type=Answer,
+        label="code-specialist"
+    )
+elif path == "research":
+    answer = await agent(
+        f"Solve this as a research specialist using concrete evidence: {args['task']}",
+        output_type=Answer,
+        label="research-specialist"
+    )
+else:
+    path = "writing"
+    answer = await agent(
+        f"Solve this as a writing specialist: {args['task']}",
+        output_type=Answer,
+        label="writing-specialist"
+    )
+
+return {
+    "route": {"path": path, "rationale": route.rationale},
+    "answer": answer.text
+}

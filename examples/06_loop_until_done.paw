@@ -1,0 +1,38 @@
+meta = {"name": "repo-issue-loop-repair", "description": "Iteratively inspect a repository for high-signal issues until no new findings remain, without using set()."}
+
+Findings = schema("Findings", items=list[str])
+phase("initial-scan")
+scan = await agent(
+    f"Inspect the repository for defects, security issues, correctness bugs, and maintainability risks. Prioritize high-signal findings only. Return a concise list of distinct findings with enough detail to verify them. Task: {args['task']}",
+    output_type=Findings,
+    label="issue-finder"
+)
+
+all_findings = []
+seen_items = []
+for item in scan.items:
+    if item not in seen_items:
+        seen_items.append(item)
+        all_findings.append(item)
+
+phase("loop-until-stable")
+rounds = 0
+max_rounds = 3
+while rounds < max_rounds:
+    rounds = rounds + 1
+    review = await agent(
+        f"Re-scan the repository with the current findings as context. Look for any additional high-signal issues not already listed. If none remain, return an empty list. Current findings: {all_findings}. Task: {args['task']}",
+        output_type=Findings,
+        label="issue-finder-repeat"
+    )
+    new_items = []
+    for item in review.items:
+        if item not in seen_items:
+            seen_items.append(item)
+            new_items.append(item)
+    if len(new_items) == 0:
+        break
+    all_findings.extend(new_items)
+
+phase("finalize")
+return {"findings": all_findings, "rounds": rounds}

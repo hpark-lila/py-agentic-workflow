@@ -1,0 +1,1041 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PAW Dynamic Workflow Demo</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: light;
+      --stage-scale: 1;
+      --paper: #f8fbff;
+      --panel: #ffffff;
+      --ink: #101828;
+      --muted: #667085;
+      --line: #d8e4f2;
+      --soft-line: #eef6ff;
+      --green: #0ea5e9;
+      --green-soft: #e7f6ff;
+      --green-strong: #075da8;
+      --blue: #2563eb;
+      --blue-soft: #eaf2ff;
+      --amber: #6d5dfc;
+      --amber-soft: #f0eeff;
+      --shadow: 0 24px 70px rgba(16, 24, 40, 0.10);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      overflow-x: hidden;
+      background: #edf7ff;
+      color: var(--ink);
+      font-family: var(--sans);
+    }
+
+    .frame {
+      width: calc(1280px * var(--stage-scale));
+      height: calc(720px * var(--stage-scale));
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .stage {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+      overflow: hidden;
+      transform: scale(var(--stage-scale));
+      transform-origin: top left;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(247, 252, 255, 0.9) 45%, rgba(242, 250, 255, 0.94) 100%),
+        linear-gradient(125deg, rgba(14, 165, 233, 0.12) 0%, transparent 34%, rgba(37, 99, 235, 0.08) 68%, rgba(14, 165, 233, 0.11) 100%),
+        var(--paper);
+      box-shadow: var(--shadow);
+      isolation: isolate;
+    }
+
+    .stage::before {
+      content: "";
+      position: absolute;
+      inset: 82px 0 0;
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0%, rgba(14, 165, 233, 0.12) 46%, rgba(255, 255, 255, 0.1) 66%, transparent 100%),
+        radial-gradient(circle at 75% 27%, rgba(37, 99, 235, 0.12), transparent 29%),
+        radial-gradient(circle at 16% 74%, rgba(14, 165, 233, 0.1), transparent 24%);
+      opacity: 0.88;
+      z-index: 0;
+    }
+
+    .topbar {
+      position: absolute;
+      inset: 0 0 auto;
+      height: 82px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 22px;
+      padding: 22px 42px;
+      border-bottom: 1px solid rgba(216, 228, 242, 0.92);
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(14px) saturate(1.1);
+      z-index: 5;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand strong {
+      font-size: 24px;
+      line-height: 1;
+      letter-spacing: 0;
+    }
+
+    .brand span {
+      color: var(--muted);
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .claim {
+      justify-self: center;
+      min-width: 0;
+      color: #1f2937;
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: 0;
+      text-align: center;
+    }
+
+    .replay {
+      appearance: none;
+      border: 1px solid #cdddf2;
+      border-radius: 8px;
+      background: #fff;
+      color: #1d2939;
+      font: 650 13px var(--sans);
+      padding: 9px 13px;
+      cursor: pointer;
+    }
+
+    .replay:hover {
+      border-color: var(--green);
+      color: var(--green-strong);
+      background: #f7fbff;
+    }
+
+    .prompt {
+      position: absolute;
+      left: 54px;
+      top: 105px;
+      width: 430px;
+      min-height: 72px;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.88);
+      box-shadow: 0 16px 36px rgba(16, 24, 40, 0.075);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 360ms ease, transform 360ms ease;
+      z-index: 4;
+    }
+
+    .prompt.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .label {
+      margin-bottom: 8px;
+      color: var(--green-strong);
+      font: 700 11px var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .prompt-text {
+      min-height: 22px;
+      font: 600 15px/1.45 var(--sans);
+      color: #1f2937;
+    }
+
+    .code-panel {
+      position: absolute;
+      left: 54px;
+      top: 198px;
+      width: 430px;
+      height: 392px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 24px 56px rgba(16, 24, 40, 0.095);
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(14px) scale(0.99);
+      transition: opacity 420ms ease, transform 420ms ease;
+      z-index: 4;
+    }
+
+    .code-panel.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .code-head {
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      border-bottom: 1px solid #e1ecf8;
+      background: rgba(248, 251, 255, 0.92);
+    }
+
+    .filename {
+      font: 700 12px var(--mono);
+      color: #203044;
+    }
+
+    .file-state {
+      color: var(--blue);
+      font: 700 11px var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .code {
+      margin: 0;
+      padding: 14px 16px;
+      height: 350px;
+      overflow: hidden;
+      font: 11px/1.56 var(--mono);
+      color: #233040;
+      white-space: pre-wrap;
+    }
+
+    .code-line {
+      display: block;
+      min-height: 20px;
+      opacity: 0.86;
+    }
+
+    .code-line.hot {
+      color: var(--green-strong);
+      background: var(--green-soft);
+      margin: 0 -7px;
+      padding: 0 7px;
+      border-radius: 5px;
+      opacity: 1;
+    }
+
+    .graph {
+      position: absolute;
+      inset: 82px 0 0 0;
+      z-index: 2;
+    }
+
+    svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .edge {
+      fill: none;
+      stroke: #94a8c2;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+      opacity: 0.9;
+      transition: stroke-dashoffset 780ms cubic-bezier(0.2, 0.9, 0.2, 1);
+    }
+
+    .edge.green {
+      stroke: var(--green);
+    }
+
+    .edge.blue {
+      stroke: var(--blue);
+    }
+
+    .edge.drawn {
+      stroke-dashoffset: 0;
+    }
+
+    .edge-label {
+      fill: #64748b;
+      font: 700 11px var(--mono);
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 320ms ease 220ms, transform 320ms ease 220ms;
+    }
+
+    .edge-label.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .edge-label-bg {
+      fill: rgba(255, 255, 255, 0.86);
+      stroke: #d8e4f2;
+      stroke-width: 1;
+    }
+
+    .packet {
+      fill: var(--green);
+      filter: drop-shadow(0 0 8px rgba(14, 165, 233, 0.62));
+      opacity: 0;
+    }
+
+    .packet.blue {
+      fill: var(--blue);
+      filter: drop-shadow(0 0 8px rgba(37, 99, 235, 0.52));
+    }
+
+    .node-layer,
+    .hud-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .node {
+      position: absolute;
+      width: var(--w);
+      min-height: var(--h);
+      left: var(--x);
+      top: var(--y);
+      padding: 13px 15px;
+      border: 1px solid #cdddf2;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 18px 44px rgba(16, 24, 40, 0.08);
+      opacity: 0;
+      transform: translateY(12px) scale(0.96);
+      transition: opacity 360ms ease, transform 360ms ease, border-color 260ms ease, box-shadow 260ms ease;
+    }
+
+    .node.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .node.active {
+      border-color: var(--green);
+      box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.14), 0 18px 44px rgba(16, 24, 40, 0.11);
+    }
+
+    .node.complete {
+      border-color: #b9d7f2;
+      box-shadow: 0 14px 34px rgba(16, 24, 40, 0.065);
+    }
+
+    .node-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #182230;
+      font: 800 14px var(--mono);
+      letter-spacing: 0;
+    }
+
+    .node-title::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #cbd8e8;
+      box-shadow: inset 0 0 0 2px #fff;
+      flex: 0 0 auto;
+    }
+
+    .node.active .node-title::before {
+      background: var(--green);
+      animation: pulse 1100ms ease-in-out infinite;
+    }
+
+    .node-sub {
+      margin-top: 7px;
+      color: var(--muted);
+      font: 700 11px var(--mono);
+      letter-spacing: 0.02em;
+    }
+
+    .node-meta {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      min-height: 22px;
+      padding: 4px 7px;
+      border-radius: 999px;
+      border: 1px solid #d8e4f2;
+      background: #f8fbff;
+      color: #344054;
+      font: 700 10px var(--mono);
+      white-space: nowrap;
+    }
+
+    .pill.green {
+      border-color: #b8def7;
+      background: var(--green-soft);
+      color: var(--green-strong);
+    }
+
+    .pill.blue {
+      border-color: #c8dcff;
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+
+    .trace {
+      position: absolute;
+      left: 520px;
+      top: 502px;
+      width: 420px;
+      height: 122px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 20px 48px rgba(16, 24, 40, 0.08);
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 360ms ease, transform 360ms ease;
+      overflow: hidden;
+      z-index: 3;
+    }
+
+    .trace.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .trace-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 36px;
+      padding: 0 12px;
+      border-bottom: 1px solid #e1ecf8;
+      background: rgba(248, 251, 255, 0.94);
+      font: 800 11px var(--mono);
+      color: #1d2939;
+    }
+
+    .trace-count {
+      color: var(--green-strong);
+    }
+
+    .trace-lines {
+      height: 86px;
+      margin: 0;
+      padding: 10px 12px;
+      list-style: none;
+      overflow: hidden;
+      font: 11px/1.55 var(--mono);
+      color: #475467;
+    }
+
+    .trace-lines li {
+      opacity: 0;
+      transform: translateX(-8px);
+      animation: slideIn 260ms ease forwards;
+      white-space: nowrap;
+    }
+
+    .artifacts {
+      position: absolute;
+      left: 1010px;
+      top: 386px;
+      width: 220px;
+      display: grid;
+      gap: 10px;
+      z-index: 4;
+    }
+
+    .artifact {
+      display: grid;
+      grid-template-columns: 34px 1fr;
+      align-items: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 9px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 16px 38px rgba(16, 24, 40, 0.07);
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 360ms ease, transform 360ms ease, border-color 260ms ease;
+    }
+
+    .artifact.visible {
+      opacity: 1;
+      transform: translateY(0);
+      border-color: #b9d7f2;
+    }
+
+    .file-icon {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 7px;
+      background: var(--blue-soft);
+      color: var(--blue);
+      font: 900 10px var(--mono);
+    }
+
+    .artifact:nth-child(2) .file-icon {
+      background: var(--green-soft);
+      color: var(--green-strong);
+    }
+
+    .artifact:nth-child(3) .file-icon {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .file-name {
+      font: 800 12px var(--mono);
+      color: #1d2939;
+    }
+
+    .file-desc {
+      margin-top: 3px;
+      font: 600 11px var(--sans);
+      color: var(--muted);
+    }
+
+    .status-strip {
+      position: absolute;
+      left: 54px;
+      right: 54px;
+      bottom: 28px;
+      height: 48px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 18px;
+      padding: 0 16px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.88);
+      color: #1d2939;
+      box-shadow: 0 18px 42px rgba(16, 24, 40, 0.075);
+      opacity: 0;
+      transform: translateY(14px);
+      transition: opacity 420ms ease, transform 420ms ease;
+      z-index: 5;
+    }
+
+    .status-strip.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .status-strip strong {
+      color: var(--green-strong);
+      font: 800 13px var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .status-strip span {
+      color: #1f2937;
+      font-size: 14px;
+      font-weight: 650;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .status-strip code {
+      color: var(--blue);
+      font: 800 12px var(--mono);
+    }
+
+    @keyframes pulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.34), inset 0 0 0 2px #fff;
+      }
+      50% {
+        box-shadow: 0 0 0 7px rgba(14, 165, 233, 0), inset 0 0 0 2px #fff;
+      }
+    }
+
+    @keyframes slideIn {
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    @media (max-width: 900px) {
+      body {
+        place-items: start center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="frame" aria-label="PAW promotional workflow animation">
+    <section class="stage">
+      <header class="topbar">
+        <div class="brand">
+          <strong>PAW</strong>
+          <span>dynamic agent workflows as small files</span>
+        </div>
+        <div class="claim">The LLM writes the workflow. PAW runs it and saves the trace.</div>
+        <button class="replay" type="button" id="replay">Replay</button>
+      </header>
+
+      <section class="prompt" id="promptBox" aria-label="User prompt">
+        <div class="label">prompt</div>
+        <div class="prompt-text" id="promptText"></div>
+      </section>
+
+      <section class="code-panel" id="codePanel" aria-label="Generated workflow file">
+        <div class="code-head">
+          <span class="filename">workflow.paw</span>
+          <span class="file-state" id="fileState">generating</span>
+        </div>
+        <pre class="code" id="code"></pre>
+      </section>
+
+      <section class="graph" aria-label="Workflow graph">
+        <svg viewBox="0 0 1280 638" role="img" aria-label="Dynamic PAW workflow graph">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a8c2"></path>
+            </marker>
+            <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#0ea5e9"></path>
+            </marker>
+            <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"></path>
+            </marker>
+          </defs>
+          <g id="edges"></g>
+        </svg>
+        <div class="node-layer" id="nodes"></div>
+      </section>
+
+      <section class="trace" id="trace">
+        <div class="trace-head">
+          <span>trace.jsonl</span>
+          <span class="trace-count" id="traceCount">0 events</span>
+        </div>
+        <ul class="trace-lines" id="traceLines"></ul>
+      </section>
+
+      <section class="artifacts" aria-label="Saved artifacts">
+        <article class="artifact" id="artifactWorkflow">
+          <div class="file-icon">PAW</div>
+          <div>
+            <div class="file-name">workflow.paw</div>
+            <div class="file-desc">the generated plan</div>
+          </div>
+        </article>
+        <article class="artifact" id="artifactTrace">
+          <div class="file-icon">JSL</div>
+          <div>
+            <div class="file-name">trace.jsonl</div>
+            <div class="file-desc">every phase and agent call</div>
+          </div>
+        </article>
+        <article class="artifact" id="artifactResult">
+          <div class="file-icon">JSON</div>
+          <div>
+            <div class="file-name">result.json</div>
+            <div class="file-desc">final structured output</div>
+          </div>
+        </article>
+      </section>
+
+      <footer class="status-strip" id="status">
+        <strong>saved</strong>
+        <span>generated workflow, repo-evidence trace, and final result</span>
+        <code>runs/20260613-...</code>
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    const STAGE_WIDTH = 1280;
+    const STAGE_HEIGHT = 720;
+
+    function updateStageScale() {
+      const scale = Math.min(window.innerWidth / STAGE_WIDTH, window.innerHeight / STAGE_HEIGHT, 1);
+      document.documentElement.style.setProperty("--stage-scale", scale.toFixed(4));
+    }
+
+    const promptCopy = "Make PAW sharper without adding framework weight.";
+    const codeLines = [
+      'meta = {"name": "self-audit"}',
+      'Angles = schema("Angles", angles=list[str])',
+      'Finding = schema("Finding", summary=str)',
+      '',
+      'phase("scope")',
+      'scope = await agent("Choose angles", output_type=Angles)',
+      '',
+      'phase("inspect")',
+      'findings = await parallel([',
+      '    lambda angle=angle: agent(f"Review {angle}")',
+      '    for angle in scope.angles',
+      '])',
+      '',
+      'phase("synthesize")',
+      'summary = await agent(f"Synthesize {findings}")',
+      'return {"findings": findings, "summary": summary}'
+    ];
+
+    const nodeSpecs = {
+      scope: {
+        x: 546, y: 128, w: 170, h: 78,
+        title: "agent.run",
+        sub: "scope angles",
+        pills: [["Angles", "blue"]]
+      },
+      workflow: {
+        x: 806, y: 54, w: 190, h: 82,
+        title: "agent.run",
+        sub: "workflow shape",
+        pills: [["repo evidence", "green"]]
+      },
+      traceability: {
+        x: 806, y: 182, w: 190, h: 82,
+        title: "agent.run",
+        sub: "traceability",
+        pills: [["local files", "green"]]
+      },
+      minimalism: {
+        x: 806, y: 310, w: 190, h: 82,
+        title: "agent.run",
+        sub: "minimalism",
+        pills: [["line budget", "green"]]
+      },
+      synthesize: {
+        x: 1080, y: 184, w: 158, h: 84,
+        title: "agent.run",
+        sub: "synthesize",
+        pills: [["result", "blue"]]
+      }
+    };
+
+    const graph = {
+      edges: document.getElementById("edges"),
+      nodes: document.getElementById("nodes"),
+      promptBox: document.getElementById("promptBox"),
+      promptText: document.getElementById("promptText"),
+      codePanel: document.getElementById("codePanel"),
+      code: document.getElementById("code"),
+      fileState: document.getElementById("fileState"),
+      trace: document.getElementById("trace"),
+      traceLines: document.getElementById("traceLines"),
+      traceCount: document.getElementById("traceCount"),
+      status: document.getElementById("status"),
+      artifacts: [
+        document.getElementById("artifactWorkflow"),
+        document.getElementById("artifactTrace"),
+        document.getElementById("artifactResult")
+      ],
+      traceTotal: 0,
+      timers: []
+    };
+
+    function later(ms, fn) {
+      const id = window.setTimeout(fn, ms);
+      graph.timers.push(id);
+      return id;
+    }
+
+    function clearTimers() {
+      graph.timers.forEach((id) => window.clearTimeout(id));
+      graph.timers = [];
+    }
+
+    function reset() {
+      clearTimers();
+      graph.edges.innerHTML = "";
+      graph.nodes.innerHTML = "";
+      graph.promptText.textContent = "";
+      graph.code.innerHTML = "";
+      graph.traceLines.innerHTML = "";
+      graph.traceCount.textContent = "0 events";
+      graph.traceTotal = 0;
+      graph.fileState.textContent = "generating";
+      graph.promptBox.classList.remove("visible");
+      graph.codePanel.classList.remove("visible");
+      graph.trace.classList.remove("visible");
+      graph.status.classList.remove("visible");
+      graph.artifacts.forEach((el) => el.classList.remove("visible"));
+    }
+
+    function typeText(target, text, msPerChar, done) {
+      let i = 0;
+      function step() {
+        target.textContent = text.slice(0, i);
+        i += 1;
+        if (i <= text.length) {
+          later(msPerChar, step);
+        } else if (done) {
+          done();
+        }
+      }
+      step();
+    }
+
+    function appendCodeLine(text, hot = false) {
+      const line = document.createElement("span");
+      line.className = hot ? "code-line hot" : "code-line";
+      graph.code.appendChild(line);
+      line.textContent = text;
+      return line;
+    }
+
+    function typeCodeLine(index = 0) {
+      if (index >= codeLines.length) {
+        graph.fileState.textContent = "validated";
+        return;
+      }
+
+      const text = codeLines[index];
+      const hot = text.includes("parallel") || text.includes("scope = await agent");
+      const line = appendCodeLine("", hot);
+      let i = 0;
+
+      function step() {
+        line.textContent = text.slice(0, i);
+        i += 1;
+        if (i <= text.length) {
+          later(text.length > 0 ? 6 : 28, step);
+        } else {
+          if (index === 5) {
+            later(100, createScope);
+          }
+          if (index === 8) {
+            later(120, createFanout);
+          }
+          if (index === 14) {
+            later(120, createSynthesize);
+          }
+          later(index === 8 ? 250 : 70, () => typeCodeLine(index + 1));
+        }
+      }
+
+      step();
+    }
+
+    function createNode(id) {
+      const spec = nodeSpecs[id];
+      const node = document.createElement("article");
+      node.className = "node";
+      node.id = `node-${id}`;
+      node.style.setProperty("--x", `${spec.x}px`);
+      node.style.setProperty("--y", `${spec.y}px`);
+      node.style.setProperty("--w", `${spec.w}px`);
+      node.style.setProperty("--h", `${spec.h}px`);
+
+      const pills = spec.pills.map(([label, color]) => `<span class="pill ${color}">${label}</span>`).join("");
+      node.innerHTML = `
+        <div class="node-title">${spec.title}</div>
+        <div class="node-sub">${spec.sub}</div>
+        <div class="node-meta">${pills}</div>
+      `;
+
+      graph.nodes.appendChild(node);
+      later(20, () => node.classList.add("visible", "active"));
+      later(1300, () => node.classList.remove("active"));
+      later(1500, () => node.classList.add("complete"));
+      return node;
+    }
+
+    function pathEl(id, d, className, marker) {
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("id", id);
+      path.setAttribute("d", d);
+      path.setAttribute("pathLength", "1");
+      path.setAttribute("class", `edge ${className || ""}`.trim());
+      path.setAttribute("marker-end", `url(#${marker || "arrow"})`);
+      graph.edges.appendChild(path);
+      requestAnimationFrame(() => path.classList.add("drawn"));
+      return path;
+    }
+
+    function labelEl(text, x, y) {
+      const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      group.setAttribute("class", "edge-label");
+
+      const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      bg.setAttribute("x", x - 8);
+      bg.setAttribute("y", y - 16);
+      bg.setAttribute("width", Math.max(48, text.length * 7.2 + 16));
+      bg.setAttribute("height", 22);
+      bg.setAttribute("rx", 6);
+      bg.setAttribute("class", "edge-label-bg");
+
+      const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      label.setAttribute("x", x);
+      label.setAttribute("y", y);
+      label.textContent = text;
+      group.appendChild(bg);
+      group.appendChild(label);
+      graph.edges.appendChild(group);
+      later(160, () => group.classList.add("visible"));
+      return group;
+    }
+
+    function packet(d, color = "") {
+      const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      dot.setAttribute("r", "5");
+      dot.setAttribute("class", `packet ${color}`.trim());
+
+      const motion = document.createElementNS("http://www.w3.org/2000/svg", "animateMotion");
+      motion.setAttribute("dur", "1.25s");
+      motion.setAttribute("fill", "freeze");
+      motion.setAttribute("path", d);
+      dot.appendChild(motion);
+      graph.edges.appendChild(dot);
+
+      later(20, () => {
+        dot.style.opacity = "1";
+        motion.beginElement();
+      });
+      later(1280, () => {
+        dot.style.opacity = "0";
+      });
+    }
+
+    function addTrace(text) {
+      graph.trace.classList.add("visible");
+      graph.traceTotal += 1;
+      const li = document.createElement("li");
+      li.textContent = text;
+      graph.traceLines.appendChild(li);
+      const count = graph.traceTotal;
+      graph.traceCount.textContent = `${count} event${count === 1 ? "" : "s"}`;
+      while (graph.traceLines.children.length > 4) {
+        graph.traceLines.removeChild(graph.traceLines.firstChild);
+      }
+    }
+
+    function createScope() {
+      addTrace('{"type":"phase","name":"scope"}');
+      const d = "M 484 148 C 508 148 518 166 546 166";
+      pathEl("edge-prompt-scope", d, "blue", "arrowBlue");
+      labelEl("task", 500, 139);
+      packet(d, "blue");
+      createNode("scope");
+
+      later(560, () => addTrace('{"type":"agent","label":"choose-angles"}'));
+      later(1180, () => {
+        const node = document.getElementById("node-scope");
+        node.querySelector(".node-meta").innerHTML = `
+          <span class="pill green">workflow shape</span>
+          <span class="pill green">traceability</span>
+          <span class="pill green">minimalism</span>
+        `;
+      });
+    }
+
+    function createFanout() {
+      addTrace('{"type":"phase","name":"inspect"}');
+      ["workflow", "traceability", "minimalism"].forEach((id, i) => {
+        later(i * 240, () => {
+          const target = nodeSpecs[id];
+          const startY = 167;
+          const endY = target.y + 41;
+          const d = `M 716 ${startY} C 756 ${startY} 754 ${endY} 806 ${endY}`;
+          pathEl(`edge-scope-${id}`, d, "green", "arrowGreen");
+          if (i === 1) {
+            labelEl("fan-out", 732, 145);
+          }
+          packet(d);
+          createNode(id);
+          later(460, () => addTrace(`{"type":"agent","label":"${target.sub}"}`));
+        });
+      });
+    }
+
+    function createSynthesize() {
+      addTrace('{"type":"phase","name":"synthesize"}');
+      const ys = [95, 223, 351];
+      ys.forEach((y, i) => {
+        later(i * 120, () => {
+          const d = `M 996 ${y} C 1032 ${y} 1030 226 1080 226`;
+          pathEl(`edge-fanin-${i}`, d, "blue", "arrowBlue");
+          if (i === 0) {
+            labelEl("findings", 1014, 174);
+          }
+          packet(d, "blue");
+        });
+      });
+
+      later(360, () => {
+        createNode("synthesize");
+        addTrace('{"type":"agent","label":"synthesize"}');
+      });
+
+      later(1100, () => {
+        graph.artifacts[0].classList.add("visible");
+        addTrace('{"type":"write","path":"workflow.paw"}');
+      });
+      later(1400, () => {
+        graph.artifacts[1].classList.add("visible");
+        addTrace('{"type":"write","path":"trace.jsonl"}');
+      });
+      later(1700, () => {
+        graph.artifacts[2].classList.add("visible");
+        addTrace('{"type":"write","path":"result.json"}');
+      });
+      later(2140, () => graph.status.classList.add("visible"));
+    }
+
+    function run() {
+      reset();
+      later(280, () => {
+        graph.promptBox.classList.add("visible");
+        typeText(graph.promptText, promptCopy, 18);
+      });
+      later(1100, () => {
+        graph.codePanel.classList.add("visible");
+        typeCodeLine();
+      });
+      later(12600, run);
+    }
+
+    document.getElementById("replay").addEventListener("click", run);
+    window.addEventListener("resize", updateStageScale);
+    window.addEventListener("load", () => {
+      updateStageScale();
+      run();
+    });
+  </script>
+</body>
+</html>
